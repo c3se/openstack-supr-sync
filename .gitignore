@@ -40,3 +40,5 @@ MANIFEST
 
 clouds.yaml
 secrets.yaml
+config.yaml
+flavor_table.yaml

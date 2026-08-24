@@ -1,6 +1,8 @@
 import datetime
 import itertools
+import json
 import logging
+import os
 import re
 import string
 from openstack_supr_sync.supr import SUPR, SUPRHTTPError
@@ -139,8 +141,13 @@ def update_project_openstack_quotas(dry_run=False, verbose=False):
     limited_quota = config['quota']['limited']
     default_quota = config['quota']['default']
     storage_table = compute_storage_use(openstack_projects)
+    if not os.path.exists("/var/run/openstack-supr-sync"):
+        os.makedirs("/var/run/openstack-supr-sync")
+    
+    coin_allocations_by_id = {}
     for p, p_id in openstack_projects.items():
         usage = get_usage_since_time(p, past_time)
+        coin_allocations_by_id[p_id] = supr_project_allocations[p]["coins"]
         if usage is None:
             if not dry_run:
                 openstack_objects.set_project_quota(p, default_quota)
@@ -150,6 +157,7 @@ def update_project_openstack_quotas(dry_run=False, verbose=False):
             logger.info(f'allocation: {supr_project_allocations[p]["coins"]} coins per 30 days')
             logger.info(f'usage: {usage} for the past 30 days')
 
+        
         if usage > float(supr_project_allocations[p]['coins']) - config['quota']['threshold']:
             quota = limited_quota
             if verbose:
@@ -180,6 +188,8 @@ def update_project_openstack_quotas(dry_run=False, verbose=False):
                 openstack_objects.set_project_storage_quota(
                     p_id,
                     **storage_quota)
+    with open("/var/run/openstack-supr-sync/allocations.json", "w") as file:
+        file.write(json.dumps(coin_allocations_by_id))
 
 def disable_and_enable_openstack_accounts(dry_run=False, verbose=False):
     supr = SUPR()
