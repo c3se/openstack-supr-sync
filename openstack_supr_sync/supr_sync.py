@@ -47,6 +47,28 @@ def import_project_members(supr_proj, openstack_project, supr_resource, dry_run=
         logger.info(
             f'Adding user {user}, {user_id} to project {openstack_project.name}, {openstack_project.id}')
 
+def reenable_non_expired_projects(dry_run=False, verbose=False):
+    supr = SUPR()
+    # Search parameters
+    params = {'resource_id': config['supr']['resource_id'],
+              'end_date_ge': datetime.date.today(),
+              'start_date_le': datetime.date.today()}
+
+    try:
+        supr_projects = supr.get('/project/search/', params=params)
+    except SUPRHTTPError as e:
+        logger.info("HTTP error {0} from SUPR:".format(e.status_code))
+        raise e
+    openstack_projects = {o.name: o for o in openstack_objects.get_projects() if not o.is_enabled}
+    for supr_project in supr_projects.matches:
+        if supr_project.name not in openstack_projects:
+            continue
+        if verbose:
+            logger.info(f'Re-enabling {supr_project.name}')
+        if not dry_run:
+            openstack_objects.update_project(
+                openstack_projects[supr_project.name], is_enabled=True)
+
 
 def disable_expired_projects(dry_run=False, verbose=False):
     supr = SUPR()
@@ -354,5 +376,6 @@ if __name__ == '__main__':
     import_supr_projects(verbose=True)
     disable_and_enable_openstack_accounts(verbose=True)
     disable_expired_projects(verbose=True)
+    reenable_non_expired_projects(verbose=True)
     update_account_in_supr(verbose=True)
     update_project_openstack_quotas(verbose=True)
